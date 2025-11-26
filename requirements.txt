@@ -1,0 +1,8 @@
+pymupdf
+pillow
+python-dotenv
+loguru
+faiss-cpu
+numpy
+sentence-transformers
+
