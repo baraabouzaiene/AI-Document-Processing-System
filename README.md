@@ -23,6 +23,7 @@ This project works **100% offline**, making it ideal for research, confidential 
 ---
 
 ## 🧠 **Architecture**
+```
 
 flowchart TD
     A[PDF Upload] --> B[Text Extraction (PyMuPDF)]
@@ -35,7 +36,6 @@ flowchart TD
     G --> H
 ```
 
----
 
 ## 🔧 **Technologies & Libraries**
 
