@@ -24,7 +24,6 @@ This project works **100% offline**, making it ideal for research, confidential 
 
 ## 🧠 **Architecture**
 
-```mermaid
 flowchart TD
     A[PDF Upload] --> B[Text Extraction (PyMuPDF)]
     B --> C[Chunking]
