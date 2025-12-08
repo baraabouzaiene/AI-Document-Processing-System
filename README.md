@@ -1,30 +1,30 @@
-📄 DocuMind – AI Document Intelligence System
 
-Local PDF Understanding • Semantic Search • Extractive QA • LLM Summarization • Streamlit UI
+# 📄 **DocuMind – AI Document Intelligence System**
 
-🚀 Overview
+*Local PDF Understanding • Semantic Search • Extractive QA • LLM Summarization • Streamlit UI*
 
-DocuMind is a fully local intelligent system capable of:
+---
 
-Extracting text from PDF documents
+## 🚀 Overview
 
-Chunking and preprocessing content
+**DocuMind** is a fully local intelligent system capable of:
 
-Generating semantic embeddings
+* Extracting text from PDF documents
+* Chunking and preprocessing content
+* Generating semantic embeddings
+* Building a FAISS similarity index
+* Retrieving relevant passages (RAG extractive)
+* Answering questions based on document content
+* Producing global or targeted summaries using a **local LLM (Ollama)**
+* Providing a clean and interactive **Streamlit interface**
 
-Building a FAISS similarity index
+This project works **100% offline**, making it ideal for research, confidential documents, and academic use.
 
-Retrieving relevant passages (RAG extractive)
+---
 
-Answering questions based on document content
+## 🧠 **Architecture**
 
-Producing global or targeted summaries using a local LLM (Ollama)
-
-Providing a clean and interactive Streamlit interface
-
-This project works 100% offline, making it ideal for research, confidential documents, and academic use.
-
-🧠 Architecture
+```mermaid
 flowchart TD
     A[PDF Upload] --> B[Text Extraction (PyMuPDF)]
     B --> C[Chunking]
@@ -34,61 +34,55 @@ flowchart TD
     E --> G[LLM Summarization (Ollama)]
     F --> H[Streamlit UI]
     G --> H
+```
 
-🔧 Technologies & Libraries
-Document Processing
+---
 
-PyMuPDF (fitz) – fast text extraction
+## 🔧 **Technologies & Libraries**
 
-Custom chunking logic
+### **Document Processing**
 
-Embeddings & NLP
+* `PyMuPDF (fitz)` – fast text extraction
+* Custom chunking logic
 
-Sentence-Transformers
+### **Embeddings & NLP**
 
-Model: all-MiniLM-L6-v2
+* `Sentence-Transformers`
+* Model: **all-MiniLM-L6-v2**
+* Embedding dimension: **384**
 
-Embedding dimension: 384
+### **Semantic Search**
 
-Semantic Search
+* **FAISS** – cosine similarity search
+* Local vector index
+* top_k nearest neighbors retrieval
 
-FAISS – cosine similarity search
+### **Generative Model (Summaries)**
 
-Local vector index
+* **Ollama + Llama 3.2**
+* Works offline
+* Used for both global and chunk-level summaries
 
-top_k nearest neighbors retrieval
+### **Backend**
 
-Generative Model (Summaries)
+* `vector_store.py` – FAISS index builder
+* `rag_pipeline.py` – RAG extractive retrieval
+* `summarizer.py` – LLM-based summarization
+* `document_parser.py` – PDF extraction
 
-Ollama + Llama 3.2
+### **Frontend**
 
-Works offline
+* **Streamlit** – simple interactive UI
+* PDF upload
+* Automatic reindexing
+* QA module
+* Summarization module
 
-Used for both global and chunk-level summaries
+---
 
-Backend
+## 📦 Project Structure
 
-vector_store.py – FAISS index builder
-
-rag_pipeline.py – RAG extractive retrieval
-
-summarizer.py – LLM-based summarization
-
-document_parser.py – PDF extraction
-
-Frontend
-
-Streamlit – simple interactive UI
-
-PDF upload
-
-Automatic reindexing
-
-QA module
-
-Summarization module
-
-📦 Project Structure
+```
 AI-Document-Processing-System/
 │
 ├── backend/
@@ -107,55 +101,74 @@ AI-Document-Processing-System/
 │   ├── app.py   ← Streamlit interface
 │
 └── README.md
+```
 
-▶️ How to Run
-1. Create environment
+---
+
+## ▶️ **How to Run**
+
+### **1. Create environment**
+
+```bash
 python -m venv .venv
 source .venv/bin/activate   # Linux/Mac
 .venv\Scripts\activate      # Windows
+```
 
-2. Install dependencies
+### **2. Install dependencies**
+
+```bash
 pip install -r requirements.txt
+```
 
-3. Launch Ollama
+### **3. Launch Ollama**
+
+```bash
 ollama pull llama3.2
+```
 
-4. Run Streamlit app
+### **4. Run Streamlit app**
+
+```bash
 streamlit run ui/app.py
+```
 
-🖥️ Features Demo
-✔️ Ask any question about a PDF
+---
+
+## 🖥️ **Features Demo**
+
+### ✔️ Ask any question about a PDF
 
 Retrieves most relevant chunks + citations.
 
-✔️ Summarize the entire document
+### ✔️ Summarize the entire document
 
 LLM generates a clean global summary.
 
-✔️ Summarize only retrieved passages
+### ✔️ Summarize only retrieved passages
 
 Great for targeted questions.
 
-✔️ Auto-indexing
+### ✔️ Auto-indexing
 
 Every uploaded PDF triggers embedding + FAISS rebuild.
 
-📚 Example Questions
+---
 
-What is the main contribution of this paper?
+## 📚 Example Questions
 
-Explain the methodology used.
+* *What is the main contribution of this paper?*
+* *Explain the methodology used.*
+* *What are the numerical results?*
+* *What problem does the paper address?*
 
-What are the numerical results?
+---
 
-What problem does the paper address?
+## 📌 Future Improvements
 
-📌 Future Improvements
+* OCR integration (Tesseract)
+* Multi-document semantic search
+* Vision models for PDF images
+* Q-RAG generative answering
 
-OCR integration (Tesseract)
-
-Multi-document semantic search
-
-Vision models for PDF images
-
-Q-RAG generative answering
+---
