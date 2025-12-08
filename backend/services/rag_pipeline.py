@@ -5,47 +5,93 @@ from typing import List, Dict, Any
 
 from dotenv import load_dotenv
 
-# Custom RAG imports (your own services)
+# Your own services
 from backend.services.embeddings_service import embed_texts
 from backend.services.vector_store import VectorStore, INDEX_DIR
 
-# LangChain + Ollama imports (for the generative RAG)
+# LangChain + Ollama (for generative answers)
 from langchain_ollama import ChatOllama
-from langchain_community.vectorstores import FAISS as LCFAISS
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_classic.chains import RetrievalQA
 from langchain_core.prompts import PromptTemplate
 
 load_dotenv()
 
-# Paths for YOUR custom FAISS index (already used by your extractive RAG)
+# Paths for your FAISS index
 INDEX_PATH = os.path.join(INDEX_DIR, "flat.index")
 META_PATH = os.path.join(INDEX_DIR, "meta.json")
 
 
 # ---------------------------------------------------------------------------
-# 1) Custom EXTRACTIVE RAG pipeline (already working)
+# Config
 # ---------------------------------------------------------------------------
 
 @dataclass
 class RAGConfig:
     top_k: int = 5
     max_chars_context: int = 2500
-    mode: str = "extractive"  # later you could add "generative"
+    mode: str = "extractive"  # "extractive" | "generative"
 
+
+# Prompt for the LLM
+GEN_PROMPT = """You are an assistant helping a student understand a **single scientific PDF**.
+
+You will be given:
+- A user question
+- A CONTEXT made of several relevant excerpts from the PDF
+
+Rules:
+- Use ONLY the information from the CONTEXT.
+- If the answer is not clearly in the context, say:
+  "I don't know based on the document."
+- Be clear and concise (3–6 sentences).
+- Explain in simple English, avoid heavy formulas unless needed.
+
+--------------------
+CONTEXT:
+{context}
+
+--------------------
+QUESTION:
+{question}
+
+Now answer:
+"""
+
+
+# ---------------------------------------------------------------------------
+# RAG pipeline (both extractive & generative)
+# ---------------------------------------------------------------------------
 
 class RAGPipeline:
     """
-    Custom extractive RAG pipeline using your own VectorStore and sentence-transformer
-    embeddings. This is the one you already tested with `ask_cli`.
+    RAG pipeline on top of your custom VectorStore.
+
+    - EXTRACTIVE: returns the most relevant chunks with citations
+    - GENERATIVE: uses a local Llama model (via Ollama + LangChain) to
+      synthesize an answer from the retrieved chunks.
     """
 
     def __init__(self, dim_hint: int = 384, config: RAGConfig | None = None):
         self.config = config or RAGConfig()
 
-        # Load your own FAISS index + metadata
+        # Load your FAISS index + metadata
         self.vs = VectorStore(dim_hint, INDEX_PATH, META_PATH)
         self.vs.load()
+
+        # If we will generate answers, prepare the LLM + prompt
+        if self.config.mode == "generative":
+            self.llm = ChatOllama(
+                model="llama3.2",  # must match the model you pulled with `ollama pull llama3.2`
+                temperature=0.2,
+            )
+            self.prompt = PromptTemplate(
+                template=GEN_PROMPT,
+                input_variables=["context", "question"],
+            )
+        else:
+            self.llm = None
+            self.prompt = None
+
+    # -------- Retrieval & context building --------------------------------
 
     def _retrieve(self, question: str) -> List[Dict[str, Any]]:
         """Embed the question and retrieve top-k relevant chunks from your VectorStore."""
@@ -77,6 +123,8 @@ class RAGPipeline:
 
         return "\n\n".join(parts)
 
+    # -------- Answer modes -------------------------------------------------
+
     def _answer_extractive(self, question: str, chunks: List[Dict[str, Any]], context: str) -> str:
         """
         Simple extractive answer: show the most relevant passages with citations.
@@ -107,18 +155,37 @@ class RAGPipeline:
 
         return "\n".join(answer_lines)
 
+    def _answer_generative(self, question: str, chunks: List[Dict[str, Any]], context: str) -> str:
+        """
+        Generative answer using the local Llama model via LangChain + Ollama.
+        """
+        if not chunks:
+            return (
+                "I couldn't find any clearly relevant passage for this question "
+                "in the indexed document, so I prefer not to invent an answer."
+            )
+
+        prompt_str = self.prompt.format(context=context, question=question)
+        resp = self.llm.invoke(prompt_str)
+        return getattr(resp, "content", str(resp))
+
+    # -------- Public API ---------------------------------------------------
+
     def answer(self, question: str) -> Dict[str, Any]:
         """
-        Main entrypoint for your custom RAG:
+        Main entrypoint:
           - answer: string
           - chunks: list of dicts
           - citations: list of {doc, page, chunk_id}
-          - mode: "extractive"
+          - mode: "extractive" or "generative"
         """
         chunks = self._retrieve(question)
         context = self._build_context(chunks)
 
-        answer = self._answer_extractive(question, chunks, context)
+        if self.config.mode == "generative":
+            answer = self._answer_generative(question, chunks, context)
+        else:
+            answer = self._answer_extractive(question, chunks, context)
 
         citations = [
             {"doc": ch["doc"], "page": ch["page"], "chunk_id": ch["chunk_id"]}
@@ -135,88 +202,15 @@ class RAGPipeline:
 
 
 # ---------------------------------------------------------------------------
-# 2) LangChain + Llama RAG (generative, using LangChain FAISS index)
-# ---------------------------------------------------------------------------
-
-PROMPT = """You are an AI assistant helping a student understand a technical PDF.
-
-Use ONLY the information from the context below to answer the question.
-If the answer is not in the context, say that you don't know and suggest the user check the original document.
-
-Context:
-{context}
-
-Question:
-{question}
-
-Answer in clear, concise English, and reference the document in your explanation when helpful.
-"""
-
-
-class LangChainRAG:
-    """
-    RAG implementation using LangChain + Ollama (Llama).
-
-    IMPORTANT:
-    - It assumes a LangChain FAISS index has been created and saved under:
-        ./data/faiss_langchain/
-      with HuggingFaceEmbeddings("sentence-transformers/all-MiniLM-L6-v2").
-    - This index must be built with LangChain's `FAISS.from_texts(...)`, not
-      your custom VectorStore.
-    """
-
-    def __init__(self, llm_model: str = "llama3.2"):
-        # Load the same embedding model that was used to build the LangChain FAISS index
-        self.embedding = HuggingFaceEmbeddings(
-            model_name="sentence-transformers/all-MiniLM-L6-v2"
-        )
-
-        # Load LangChain-style FAISS index
-        self.vs = LCFAISS.load_local(
-            "./data/faiss_langchain/",
-            embeddings=self.embedding,
-            allow_dangerous_deserialization=True,
-        )
-
-        # Retriever used by RetrievalQA
-        self.retriever = self.vs.as_retriever(search_kwargs={"k": 5})
-
-        # Local LLM via Ollama
-        self.llm = ChatOllama(
-            model=llm_model,
-            temperature=0.2,
-        )
-
-        prompt = PromptTemplate(
-            template=PROMPT,
-            input_variables=["context", "question"],
-        )
-
-        # Build the RAG chain
-        self.chain = RetrievalQA.from_chain_type(
-            llm=self.llm,
-            retriever=self.retriever,
-            chain_type="stuff",
-            chain_type_kwargs={"prompt": prompt},
-        )
-
-    def answer(self, question: str) -> str:
-        """
-        Ask a question to the LangChain RAG pipeline.
-        Returns a plain string answer (result["result"]).
-        """
-        result = self.chain.invoke({"query": question})
-        if isinstance(result, dict) and "result" in result:
-            return result["result"]
-        return str(result)
-
-
-# ---------------------------------------------------------------------------
-# Small manual test for your custom RAG
+# Small manual test
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    rag = RAGPipeline()
-    q = "What is Bayesian model selection?"
+    # Change mode here to "extractive" or "generative"
+    cfg = RAGConfig(mode="generative", top_k=5, max_chars_context=2500)
+    rag = RAGPipeline(config=cfg)
+
+    q = "Explain in simple terms what Bayesian model selection is in this paper."
     result = rag.answer(q)
-    print(result["answer"])
+    print("MODE:", result["mode"])
+    print("ANSWER:\n", result["answer"])
